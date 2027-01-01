@@ -1,0 +1,48 @@
+name: Build APK
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack zip into editable files
+        run: |
+          if [ -f video_agent_pro.zip ]; then
+            unzip -o video_agent_pro.zip -x '.github/*'
+            rm video_agent_pro.zip
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add -A
+            git commit -m "Unpack project zip"
+            git push
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Android folder
+        run: flutter create --platforms=android --project-name video_agent .
+      - name: Patch Android settings
+        run: |
+          sed -i 's/flutter\.minSdkVersion/24/' android/app/build.gradle*
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+      - run: flutter pub get
+      - name: Build
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: flutter build apk --release --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-agent-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
