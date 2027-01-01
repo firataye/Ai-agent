@@ -3,51 +3,25 @@ on:
   push:
     branches: [main, master]
   workflow_dispatch:
-
-permissions:
-  contents: write
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack zip into editable files
-        run: |
-          if [ -f video_agent_pro.zip ]; then
-            unzip -o video_agent_pro.zip -x '.github/*'
-            rm video_agent_pro.zip
-            git config user.name "github-actions"
-            git config user.email "github-actions@users.noreply.github.com"
-            git add -A
-            git commit -m "Unpack project zip"
-            git push
-          fi
+      - run: unzip -o liyu_pro_kotlin.zip -d app_src
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: subosito/flutter-action@v2
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          channel: stable
-      - name: Generate Android folder
-        run: flutter create --platforms=android --project-name video_agent .
-      - name: Patch Android settings
-        run: |
-          sed -i 's/flutter\.minSdkVersion/24/' android/app/build.gradle*
-          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
-      - name: Turn off release lint and code shrinking
-        run: |
-          for f in android/app/build.gradle*; do
-            printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n    }\n    buildTypes {\n        getByName("release") {\n            isMinifyEnabled = false\n            isShrinkResources = false\n        }\n    }\n}\n' >> "$f"
-          done
-      - run: flutter pub get
-      - name: Build
+          gradle-version: '8.10.2'
+      - run: gradle assembleRelease
+        working-directory: app_src
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: flutter build apk --release --target-platform android-arm64 --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
       - uses: actions/upload-artifact@v4
         with:
-          name: video-agent-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: liyu-pro-apk
+          path: app_src/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
