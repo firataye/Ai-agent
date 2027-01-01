@@ -59,7 +59,7 @@ To replace the whole project, upload a new zip with the same name. Its files ove
 
 ## Using the app
 
-Tap **Add clip**, optionally add more clips or **Music**, write your request (up to 4000 characters) and tap **Edit with AI**. Preview the result, then **Undo** or **Save**.
+Tap **Add videos** (tap **Join** to combine several), optionally add **Music**, write your request (up to 4000 characters) and tap **Edit with AI**. Preview the result, then **Undo** or **Save**.
 
 Examples: cut the first 3 seconds, make it 9:16, brighten the colours, add a title, fade out, join two clips.
 

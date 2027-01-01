@@ -74,11 +74,60 @@ class _EditorState extends State<Editor> {
   }
 
   Future<void> addClip() async {
-    final v = await ImagePicker().pickVideo(source: ImageSource.gallery);
-    if (v == null) return;
-    clips.add(v.path);
-    say('${clips.length} clip(s) added.');
-    if (clips.length == 1) await show(v.path);
+    final files = await openFiles(acceptedTypeGroups: const [
+      XTypeGroup(label: 'video', mimeTypes: ['video/*'])
+    ]);
+    if (files.isEmpty) return;
+    final first = clips.isEmpty;
+    clips.addAll(files.map((f) => f.path));
+    say('${clips.length} video(s) added.');
+    if (first) await show(clips.first);
+  }
+
+  /// Joins all videos in order, without using AI.
+  Future<void> join() async {
+    setState(() => busy = true);
+    try {
+      say('Joining ${clips.length} videos...');
+      final inputs = <String>[];
+      final filters = StringBuffer();
+      final labels = StringBuffer();
+      for (var i = 0; i < clips.length; i++) {
+        final info = (await FFprobeKit.getMediaInformation(clips[i]))
+            .getMediaInformation();
+        final sound =
+            info?.getStreams().any((s) => s.getType() == 'audio') ?? false;
+        final length = info?.getDuration() ?? '1';
+        inputs.addAll(['-i', clips[i]]);
+        filters.write('[$i:v:0]scale=720:1280:force_original_aspect_ratio=decrease,'
+            'pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v$i];');
+        filters.write(sound
+            ? '[$i:a:0]aresample=44100,aformat=channel_layouts=stereo[a$i];'
+            : 'anullsrc=r=44100:cl=stereo,atrim=duration=$length[a$i];');
+        labels.write('[v$i][a$i]');
+      }
+      final dir = await getTemporaryDirectory();
+      final out = '${dir.path}/${DateTime.now().microsecondsSinceEpoch}.mp4';
+      final session = await FFmpegKit.executeWithArguments([
+        '-y', ...inputs, '-filter_complex',
+        '$filters${labels}concat=n=${clips.length}:v=1:a=1[v][a]',
+        '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast',
+        '-c:a', 'aac', out
+      ]);
+      if (!ReturnCode.isSuccess(await session.getReturnCode())) {
+        throw Exception('FFmpeg could not join these videos.');
+      }
+      clips
+        ..clear()
+        ..add(out);
+      history.add(out);
+      await show(out);
+      say('Joined. Save it, or edit it with AI.');
+    } catch (e) {
+      say('Failed: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   Future<void> addMusic() async {
@@ -252,7 +301,8 @@ class _EditorState extends State<Editor> {
             ),
           ),
         Wrap(spacing: 8, children: [
-          button(Icons.video_call, 'Add clip', addClip),
+          button(Icons.video_call, 'Add videos', addClip),
+          button(Icons.merge, 'Join', clips.length < 2 ? null : join),
           button(Icons.music_note, 'Music', addMusic),
           button(Icons.wallpaper, 'Background', addBackground),
           button(
