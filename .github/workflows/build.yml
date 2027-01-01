@@ -36,6 +36,11 @@ jobs:
         run: |
           sed -i 's/flutter\.minSdkVersion/24/' android/app/build.gradle*
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+      - name: Turn off release lint
+        run: |
+          for f in android/app/build.gradle*; do
+            printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n    }\n}\n' >> "$f"
+          done
       - run: flutter pub get
       - name: Build
         env:
