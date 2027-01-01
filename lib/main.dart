@@ -23,9 +23,14 @@ Read ALL of it and cover every instruction that FFmpeg can do, in a sensible ord
 Reply ONLY with JSON: {"steps":[{"title":"short text","args":["..."]}],"skipped":["instruction you cannot do"]}
 "args" are all arguments after "ffmpeg -y" and before the output file, including -i.
 File placeholders: {prev} is the result of the previous step (the first video in step 1),
-{video2}, {video3}... are extra clips, {music} is the music file. Use only files listed as available.
+{video2}, {video3}... are extra clips, {music} is the music file, {bg} is a background image. Use only files listed as available.
 Output is always MP4: use -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac.
 For text use drawtext with fontfile=/system/fonts/Roboto-Regular.ttf.
+Background replacement works only for a plain green or blue screen: loop {bg} with -loop 1,
+scale and crop it to the video size, chromakey the video, overlay it and use shortest=1.
+If the user does not say the video has a green or blue screen, list it in "skipped".
+Make titles look professional: large centred drawtext with border, shadow or a semi-transparent box,
+and fade or slide them in and out using alpha or y expressions.
 When joining clips, scale, pad, setsar and fps them to match, and supply silent audio for clips without sound.
 ''';
 
@@ -48,6 +53,7 @@ class _EditorState extends State<Editor> {
   final clips = <String>[];
   final history = <String>[]; // results, newest last
   String? music;
+  String? background;
   VideoPlayerController? player;
   String status = 'Add a video to start.';
   bool busy = false;
@@ -84,12 +90,20 @@ class _EditorState extends State<Editor> {
     say('Music added.');
   }
 
+  Future<void> addBackground() async {
+    final i = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (i == null) return;
+    background = i.path;
+    say('Background added.');
+  }
+
   Future<void> reset() async {
     await player?.dispose();
     player = null;
     clips.clear();
     history.clear();
     music = null;
+    background = null;
     say('Add a video to start.');
   }
 
@@ -151,7 +165,8 @@ class _EditorState extends State<Editor> {
           (s) => say('$label\n${(s.getTime() / 1000).round()} s processed'));
       final out = '${dir.path}/${DateTime.now().microsecondsSinceEpoch}.mp4';
       final args = List<String>.from(steps[i]['args']).map((a) {
-        var r = a.replaceAll('{prev}', prev).replaceAll('{music}', music ?? '');
+        var r = a.replaceAll('{prev}', prev).replaceAll('{music}', music ?? '')
+            .replaceAll('{bg}', background ?? '');
         for (var n = 1; n < clips.length; n++) {
           r = r.replaceAll('{video${n + 1}}', clips[n]);
         }
@@ -180,6 +195,7 @@ class _EditorState extends State<Editor> {
         for (var n = 1; n < clips.length; n++)
           await describe('{video${n + 1}}', clips[n]),
         if (music != null) await describe('{music}', music!),
+        if (background != null) await describe('{bg}', background!),
       ];
       final full = 'Available files:\n${files.join('\n')}\n\nRequest:\n$request';
       (String, List) result;
@@ -238,6 +254,7 @@ class _EditorState extends State<Editor> {
         Wrap(spacing: 8, children: [
           button(Icons.video_call, 'Add clip', addClip),
           button(Icons.music_note, 'Music', addMusic),
+          button(Icons.wallpaper, 'Background', addBackground),
           button(
               Icons.undo,
               'Undo',
